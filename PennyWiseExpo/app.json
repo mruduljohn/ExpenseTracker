@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "PennyWiseExpo",
-    "slug": "PennyWiseExpo",
+    "name": "Laabhikku",
+    "slug": "Laabhikku",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon_withbg.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/icon_nobg.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -17,25 +17,26 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/icon_nobg.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.nomutes.pennywise"
+      "package": "com.nomutes.laabhikku",
+      "permissions": [
+        "android.permission.READ_SMS",
+        "android.permission.RECEIVE_SMS"
+      ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon_favicon.jpg"
     },
     "plugins": [
       "expo-router",
       "expo-sqlite"
     ],
     "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "897287cf-122c-473d-bfd1-9cceb642cfbb"
-      }
+      "router": {}
     }
   }
 }

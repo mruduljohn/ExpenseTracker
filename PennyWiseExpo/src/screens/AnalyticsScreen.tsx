@@ -140,40 +140,173 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
     { key: 'year', label: 'Year' },
   ];
 
-  const expenseCategories = categories.filter(c => c.type === 'expense');
-  const totalExpense = expenseCategories.reduce((sum, c) => sum + c.totalAmount, 0);
-
-  // Calculate monthly data from transactions
-  const getMonthlyData = () => {
-    const months: { month: string; expense: number; income: number }[] = [];
+  // Filter transactions based on selected period
+  const getFilteredTransactions = () => {
     const now = new Date();
+    let startDate: Date;
 
-    for (let i = 5; i >= 0; i--) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const monthName = date.toLocaleString('default', { month: 'short' });
-      const year = date.getFullYear();
-      const month = date.getMonth();
-
-      const monthTransactions = transactions.filter(t => {
-        const tDate = new Date(t.date);
-        return tDate.getFullYear() === year && tDate.getMonth() === month;
-      });
-
-      const expense = monthTransactions
-        .filter(t => t.type === 'expense')
-        .reduce((sum, t) => sum + t.amount, 0);
-
-      const income = monthTransactions
-        .filter(t => t.type === 'income')
-        .reduce((sum, t) => sum + t.amount, 0);
-
-      months.push({ month: monthName, expense, income });
+    switch (selectedPeriod) {
+      case 'week':
+        // Get start of current week (Sunday)
+        const dayOfWeek = now.getDay();
+        startDate = new Date(now);
+        startDate.setDate(now.getDate() - dayOfWeek);
+        startDate.setHours(0, 0, 0, 0);
+        break;
+      case 'year':
+        // Start of current year
+        startDate = new Date(now.getFullYear(), 0, 1);
+        break;
+      case 'month':
+      default:
+        // Start of current month
+        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        break;
     }
 
-    return months;
+    return transactions.filter(t => new Date(t.date) >= startDate);
   };
 
-  const monthlyData = getMonthlyData();
+  const filteredTransactions = getFilteredTransactions();
+
+  // Calculate categories from filtered transactions
+  const calculateFilteredCategories = () => {
+    const categoryMap = new Map();
+
+    filteredTransactions.forEach((t) => {
+      const key = `${t.category}-${t.type}`;
+      const existing = categoryMap.get(key);
+
+      if (existing) {
+        categoryMap.set(key, {
+          ...existing,
+          totalAmount: existing.totalAmount + t.amount,
+          transactionCount: existing.transactionCount + 1,
+        });
+      } else {
+        categoryMap.set(key, {
+          id: key,
+          name: t.category,
+          icon: t.categoryIcon,
+          color: t.categoryColor,
+          totalAmount: t.amount,
+          transactionCount: 1,
+          type: t.type,
+        });
+      }
+    });
+
+    return Array.from(categoryMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
+  };
+
+  const filteredCategories = calculateFilteredCategories();
+  const expenseCategories = filteredCategories.filter(c => c.type === 'expense');
+  const totalExpense = expenseCategories.reduce((sum, c) => sum + c.totalAmount, 0);
+
+  // Calculate income and expense from filtered transactions
+  const filteredBalance = {
+    totalIncome: filteredTransactions
+      .filter(t => t.type === 'income')
+      .reduce((sum, t) => sum + t.amount, 0),
+    totalExpense: filteredTransactions
+      .filter(t => t.type === 'expense')
+      .reduce((sum, t) => sum + t.amount, 0),
+  };
+
+  // Get period label for display
+  const getPeriodLabel = () => {
+    const now = new Date();
+    switch (selectedPeriod) {
+      case 'week':
+        return 'This Week';
+      case 'year':
+        return now.getFullYear().toString();
+      case 'month':
+      default:
+        return now.toLocaleString('default', { month: 'long' });
+    }
+  };
+
+  // Calculate chart data based on period
+  const getChartData = () => {
+    const data: { month: string; expense: number; income: number }[] = [];
+    const now = new Date();
+
+    if (selectedPeriod === 'week') {
+      // Show last 7 days
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      for (let i = 6; i >= 0; i--) {
+        const date = new Date(now);
+        date.setDate(now.getDate() - i);
+        const dayName = days[date.getDay()];
+
+        const dayTransactions = transactions.filter(t => {
+          const tDate = new Date(t.date);
+          return tDate.toDateString() === date.toDateString();
+        });
+
+        const expense = dayTransactions
+          .filter(t => t.type === 'expense')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        const income = dayTransactions
+          .filter(t => t.type === 'income')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        data.push({ month: dayName, expense, income });
+      }
+    } else if (selectedPeriod === 'year') {
+      // Show all 12 months of the year
+      for (let i = 11; i >= 0; i--) {
+        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const monthName = date.toLocaleString('default', { month: 'short' });
+        const year = date.getFullYear();
+        const month = date.getMonth();
+
+        const monthTransactions = transactions.filter(t => {
+          const tDate = new Date(t.date);
+          return tDate.getFullYear() === year && tDate.getMonth() === month;
+        });
+
+        const expense = monthTransactions
+          .filter(t => t.type === 'expense')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        const income = monthTransactions
+          .filter(t => t.type === 'income')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        data.push({ month: monthName, expense, income });
+      }
+    } else {
+      // Month view: show last 6 months
+      for (let i = 5; i >= 0; i--) {
+        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const monthName = date.toLocaleString('default', { month: 'short' });
+        const year = date.getFullYear();
+        const month = date.getMonth();
+
+        const monthTransactions = transactions.filter(t => {
+          const tDate = new Date(t.date);
+          return tDate.getFullYear() === year && tDate.getMonth() === month;
+        });
+
+        const expense = monthTransactions
+          .filter(t => t.type === 'expense')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        const income = monthTransactions
+          .filter(t => t.type === 'income')
+          .reduce((sum, t) => sum + t.amount, 0);
+
+        data.push({ month: monthName, expense, income });
+      }
+    }
+
+    return data;
+  };
+
+  const chartData = getChartData();
 
   // Pie chart data
   const pieData = expenseCategories.slice(0, 6).map(cat => ({
@@ -190,11 +323,17 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
   const safeToSpendDaily = Math.max(0, budgetRemaining / daysRemaining);
   const budgetUsedPercent = budget.totalBudget > 0 ? (balance.totalExpense / budget.totalBudget) * 100 : 0;
 
-  // Savings rate
-  const savingsRate = balance.totalIncome > 0
-    ? ((balance.totalIncome - balance.totalExpense) / balance.totalIncome) * 100
+  // Savings rate (based on filtered period)
+  const savingsRate = filteredBalance.totalIncome > 0
+    ? ((filteredBalance.totalIncome - filteredBalance.totalExpense) / filteredBalance.totalIncome) * 100
     : 0;
   const healthScore = Math.min(100, Math.max(0, Math.round(savingsRate * 2 + 30)));
+
+  // Get top spending category for insights
+  const topCategory = expenseCategories[0];
+  const topCategoryPercent = topCategory && totalExpense > 0
+    ? ((topCategory.totalAmount / totalExpense) * 100).toFixed(0)
+    : 0;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -259,18 +398,22 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
             <View style={[styles.overviewIcon, { backgroundColor: `${theme.colors.income}20` }]}>
               <Feather name="arrow-up-right" size={20} color={theme.colors.income} />
             </View>
-            <Text style={[styles.overviewLabel, { color: theme.colors.textSecondary }]}>Income</Text>
+            <Text style={[styles.overviewLabel, { color: theme.colors.textSecondary }]}>
+              Income ({getPeriodLabel()})
+            </Text>
             <Text style={[styles.overviewAmount, { color: theme.colors.income }]}>
-              {formatAmount(balance.totalIncome)}
+              {formatAmount(filteredBalance.totalIncome)}
             </Text>
           </Card>
           <Card style={styles.overviewCard}>
             <View style={[styles.overviewIcon, { backgroundColor: `${theme.colors.expense}20` }]}>
               <Feather name="arrow-down-left" size={20} color={theme.colors.expense} />
             </View>
-            <Text style={[styles.overviewLabel, { color: theme.colors.textSecondary }]}>Expense</Text>
+            <Text style={[styles.overviewLabel, { color: theme.colors.textSecondary }]}>
+              Expense ({getPeriodLabel()})
+            </Text>
             <Text style={[styles.overviewAmount, { color: theme.colors.expense }]}>
-              {formatAmount(balance.totalExpense)}
+              {formatAmount(filteredBalance.totalExpense)}
             </Text>
           </Card>
         </Animated.View>
@@ -283,7 +426,7 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
                 Income vs Expense Trend
               </Text>
             </View>
-            <BarChart data={monthlyData} />
+            <BarChart data={chartData} />
             <View style={styles.chartLegend}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: theme.colors.expense }]} />
@@ -410,7 +553,7 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
                 <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
                   Savings Rate
                 </Text>
-                <Text style={[styles.metricValue, { color: theme.colors.income }]}>
+                <Text style={[styles.metricValue, { color: savingsRate >= 0 ? theme.colors.income : theme.colors.expense }]}>
                   {savingsRate.toFixed(1)}%
                 </Text>
               </View>
@@ -431,8 +574,8 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
                 <Text style={[styles.metricLabel, { color: theme.colors.textSecondary }]}>
                   Net Savings
                 </Text>
-                <Text style={[styles.metricValue, { color: theme.colors.income }]}>
-                  {formatAmount(balance.totalIncome - balance.totalExpense)}
+                <Text style={[styles.metricValue, { color: filteredBalance.totalIncome >= filteredBalance.totalExpense ? theme.colors.income : theme.colors.expense }]}>
+                  {formatAmount(filteredBalance.totalIncome - filteredBalance.totalExpense)}
                 </Text>
               </View>
             </View>
@@ -441,30 +584,51 @@ export const AnalyticsScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
 
         {/* Insights */}
         <Animated.View entering={FadeInDown.delay(550).duration(400)} style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Insights</Text>
+          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Insights ({getPeriodLabel()})</Text>
+          {topCategory && (
+            <Card style={styles.insightCard}>
+              <View style={[styles.insightIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Feather name="alert-circle" size={22} color="#F59E0B" />
+              </View>
+              <View style={styles.insightContent}>
+                <Text style={[styles.insightTitle, { color: theme.colors.text }]}>
+                  Top Spending Category
+                </Text>
+                <Text style={[styles.insightText, { color: theme.colors.textSecondary }]}>
+                  {topCategory.name} accounts for {topCategoryPercent}% of your expenses ({formatAmount(topCategory.totalAmount)}).
+                </Text>
+              </View>
+            </Card>
+          )}
           <Card style={styles.insightCard}>
-            <View style={[styles.insightIcon, { backgroundColor: '#FEF3C7' }]}>
-              <Feather name="alert-circle" size={22} color="#F59E0B" />
+            <View style={[styles.insightIcon, { backgroundColor: filteredBalance.totalIncome > filteredBalance.totalExpense ? '#DCFCE7' : '#FEE2E2' }]}>
+              <Feather
+                name={filteredBalance.totalIncome > filteredBalance.totalExpense ? 'trending-up' : 'trending-down'}
+                size={22}
+                color={filteredBalance.totalIncome > filteredBalance.totalExpense ? '#22C55E' : '#EF4444'}
+              />
             </View>
             <View style={styles.insightContent}>
               <Text style={[styles.insightTitle, { color: theme.colors.text }]}>
-                Spending Alert
+                {filteredBalance.totalIncome > filteredBalance.totalExpense ? 'Great Savings!' : 'Spending Alert'}
               </Text>
               <Text style={[styles.insightText, { color: theme.colors.textSecondary }]}>
-                Your Food & Dining expenses are 15% higher than last month.
+                {filteredBalance.totalIncome > filteredBalance.totalExpense
+                  ? `You saved ${formatAmount(filteredBalance.totalIncome - filteredBalance.totalExpense)} ${getPeriodLabel().toLowerCase()}!`
+                  : `Your expenses exceed income by ${formatAmount(filteredBalance.totalExpense - filteredBalance.totalIncome)} ${getPeriodLabel().toLowerCase()}.`}
               </Text>
             </View>
           </Card>
           <Card style={styles.insightCard}>
-            <View style={[styles.insightIcon, { backgroundColor: '#DCFCE7' }]}>
-              <Feather name="trending-up" size={22} color="#22C55E" />
+            <View style={[styles.insightIcon, { backgroundColor: '#E0E7FF' }]}>
+              <Feather name="activity" size={22} color="#6366F1" />
             </View>
             <View style={styles.insightContent}>
               <Text style={[styles.insightTitle, { color: theme.colors.text }]}>
-                Great Savings!
+                Transaction Summary
               </Text>
               <Text style={[styles.insightText, { color: theme.colors.textSecondary }]}>
-                You saved {formatAmount(balance.totalIncome - balance.totalExpense)} this month!
+                {filteredTransactions.length} transaction{filteredTransactions.length !== 1 ? 's' : ''} recorded {getPeriodLabel().toLowerCase()}.
               </Text>
             </View>
           </Card>

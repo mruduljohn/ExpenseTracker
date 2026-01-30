@@ -2,10 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Transaction } from '../types';
 
 const KEYS = {
-  TRANSACTIONS: '@pennywise_transactions',
-  BUDGET: '@pennywise_budget',
-  SETTINGS: '@pennywise_settings',
-  USER: '@pennywise_user',
+  TRANSACTIONS: '@laabhikku_transactions',
+  BUDGET: '@laabhikku_budget',
+  SETTINGS: '@laabhikku_settings',
+  USER: '@laabhikku_user',
 };
 
 export interface Budget {

@@ -13,21 +13,22 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme, Colors } from '../theme';
 import { Card, Button, TabFilter } from '../components';
 import { useApp } from '../context/AppContext';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../utils/smsCategories';
 
-const categories = [
-  { id: '1', name: 'Shopping', icon: 'shopping-bag' as const, color: '#06B6D4' },
-  { id: '2', name: 'Food & Dining', icon: 'coffee' as const, color: '#F59E0B' },
-  { id: '3', name: 'Transport', icon: 'truck' as const, color: '#64748B' },
-  { id: '4', name: 'Entertainment', icon: 'film' as const, color: '#8B5CF6' },
-  { id: '5', name: 'Bills', icon: 'file-text' as const, color: '#EC4899' },
-  { id: '6', name: 'Health', icon: 'heart' as const, color: '#EF4444' },
-  { id: '7', name: 'Groceries', icon: 'shopping-cart' as const, color: '#22C55E' },
-  { id: '8', name: 'Investment', icon: 'trending-up' as const, color: '#10B981' },
-  { id: '9', name: 'Salary', icon: 'briefcase' as const, color: '#22C55E' },
-  { id: '10', name: 'Freelance', icon: 'monitor' as const, color: '#06B6D4' },
-  { id: '11', name: 'Gift', icon: 'gift' as const, color: '#EC4899' },
-  { id: '12', name: 'Other', icon: 'folder' as const, color: '#78716C' },
-];
+// Convert categories to component format
+const expenseCategories = EXPENSE_CATEGORIES.map((c, i) => ({
+  id: `expense-${i}`,
+  name: c.name,
+  icon: c.icon as keyof typeof Feather.glyphMap,
+  color: c.color,
+}));
+
+const incomeCategories = INCOME_CATEGORIES.map((c, i) => ({
+  id: `income-${i}`,
+  name: c.name,
+  icon: c.icon as keyof typeof Feather.glyphMap,
+  color: c.color,
+}));
 
 export const AddTransactionScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const { theme } = useTheme();
@@ -44,12 +45,19 @@ export const AddTransactionScreen: React.FC<{ navigation?: any }> = ({ navigatio
     { key: 'income', label: 'Income' },
   ];
 
+  // Reset category when type changes
+  const handleTypeChange = (type: string) => {
+    setTransactionType(type);
+    setSelectedCategory(null);
+  };
+
   const handleSave = async () => {
     if (!amount || !title || !selectedCategory) {
       Alert.alert('Missing Fields', 'Please fill in all required fields');
       return;
     }
 
+    const categories = transactionType === 'expense' ? expenseCategories : incomeCategories;
     const category = categories.find(c => c.id === selectedCategory);
     if (!category) {
       Alert.alert('Error', 'Please select a valid category');
@@ -105,7 +113,7 @@ export const AddTransactionScreen: React.FC<{ navigation?: any }> = ({ navigatio
           <TabFilter
             options={typeOptions}
             selectedKey={transactionType}
-            onSelect={setTransactionType}
+            onSelect={handleTypeChange}
           />
         </View>
 
@@ -145,35 +153,31 @@ export const AddTransactionScreen: React.FC<{ navigation?: any }> = ({ navigatio
         <View style={styles.section}>
           <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>Category</Text>
           <View style={styles.categoryGrid}>
-            {categories
-              .filter(c => transactionType === 'income'
-                ? ['Salary', 'Freelance', 'Gift', 'Other'].includes(c.name)
-                : !['Salary', 'Freelance'].includes(c.name))
-              .map(category => (
-                <TouchableOpacity
-                  key={category.id}
-                  style={[
-                    styles.categoryItem,
-                    { backgroundColor: theme.colors.surface },
-                    selectedCategory === category.id && {
-                      borderWidth: 2,
-                      borderColor: category.color,
-                    },
-                  ]}
-                  onPress={() => setSelectedCategory(category.id)}
-                  activeOpacity={0.7}
+            {(transactionType === 'expense' ? expenseCategories : incomeCategories).map(category => (
+              <TouchableOpacity
+                key={category.id}
+                style={[
+                  styles.categoryItem,
+                  { backgroundColor: theme.colors.surface },
+                  selectedCategory === category.id && {
+                    borderWidth: 2,
+                    borderColor: category.color,
+                  },
+                ]}
+                onPress={() => setSelectedCategory(category.id)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.categoryIcon, { backgroundColor: `${category.color}20` }]}>
+                  <Feather name={category.icon as any} size={24} color={category.color} />
+                </View>
+                <Text
+                  style={[styles.categoryName, { color: theme.colors.text }]}
+                  numberOfLines={1}
                 >
-                  <View style={[styles.categoryIcon, { backgroundColor: `${category.color}20` }]}>
-                    <Feather name={category.icon} size={24} color={category.color} />
-                  </View>
-                  <Text
-                    style={[styles.categoryName, { color: theme.colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {category.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                  {category.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
 

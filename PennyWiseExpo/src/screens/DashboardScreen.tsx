@@ -1,13 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Modal,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import Animated, {
   FadeInDown,
@@ -94,9 +95,157 @@ const QuickAction: React.FC<QuickActionProps> = ({ icon, label, onPress, delay }
   );
 };
 
+// Notification Modal Component
+const NotificationModal: React.FC<{
+  visible: boolean;
+  onClose: () => void;
+  transactions: any[];
+  balance: any;
+}> = ({ visible, onClose, transactions, balance }) => {
+  const { theme } = useTheme();
+
+  // Generate smart notifications based on actual data
+  const getNotifications = () => {
+    const notifications = [];
+    const today = new Date();
+    const thisMonth = today.getMonth();
+    const thisYear = today.getFullYear();
+
+    // Get this month's transactions
+    const monthTransactions = transactions.filter(t => {
+      const d = new Date(t.date);
+      return d.getMonth() === thisMonth && d.getFullYear() === thisYear;
+    });
+
+    const monthExpenses = monthTransactions
+      .filter(t => t.type === 'expense')
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    // Recent large expense notification
+    const recentLargeExpense = transactions
+      .filter(t => t.type === 'expense' && t.amount > 5000)
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+
+    if (recentLargeExpense) {
+      const daysDiff = Math.floor((today.getTime() - new Date(recentLargeExpense.date).getTime()) / (1000 * 60 * 60 * 24));
+      if (daysDiff <= 7) {
+        notifications.push({
+          id: '1',
+          type: 'alert',
+          title: 'Large Expense Detected',
+          message: `Rs ${recentLargeExpense.amount.toLocaleString('en-IN')} spent on ${recentLargeExpense.title}`,
+          time: daysDiff === 0 ? 'Today' : daysDiff === 1 ? 'Yesterday' : `${daysDiff} days ago`,
+          icon: 'alert-circle',
+          color: '#EF4444',
+        });
+      }
+    }
+
+    // Budget alert
+    if (monthExpenses > 40000) {
+      notifications.push({
+        id: '2',
+        type: 'warning',
+        title: 'Budget Alert',
+        message: `You've spent Rs ${monthExpenses.toLocaleString('en-IN')} this month. Consider reducing expenses.`,
+        time: 'This month',
+        icon: 'trending-up',
+        color: '#F59E0B',
+      });
+    }
+
+    // Savings tip
+    if (balance.totalIncome > balance.totalExpense) {
+      const savings = balance.totalIncome - balance.totalExpense;
+      notifications.push({
+        id: '3',
+        type: 'success',
+        title: 'Great Savings!',
+        message: `You've saved Rs ${savings.toLocaleString('en-IN')} so far. Keep it up!`,
+        time: 'Summary',
+        icon: 'check-circle',
+        color: '#22C55E',
+      });
+    }
+
+    // Transaction count notification
+    const todayTransactions = transactions.filter(t => {
+      const d = new Date(t.date);
+      return d.toDateString() === today.toDateString();
+    });
+
+    if (todayTransactions.length > 0) {
+      notifications.push({
+        id: '4',
+        type: 'info',
+        title: `${todayTransactions.length} Transaction${todayTransactions.length > 1 ? 's' : ''} Today`,
+        message: `You've made ${todayTransactions.length} transaction${todayTransactions.length > 1 ? 's' : ''} today.`,
+        time: 'Today',
+        icon: 'activity',
+        color: '#06B6D4',
+      });
+    }
+
+    // Welcome notification if no other notifications
+    if (notifications.length === 0) {
+      notifications.push({
+        id: '5',
+        type: 'info',
+        title: 'Welcome to Laabhikku',
+        message: 'Start tracking your expenses by adding transactions or enabling SMS scanning.',
+        time: 'Now',
+        icon: 'bell',
+        color: Colors.primaryGradientStart,
+      });
+    }
+
+    return notifications;
+  };
+
+  const notifications = getNotifications();
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
+      <SafeAreaView style={[styles.notificationModal, { backgroundColor: theme.colors.background }]}>
+        <View style={styles.notificationHeader}>
+          <Text style={[styles.notificationTitle, { color: theme.colors.text }]}>Notifications</Text>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <Feather name="x" size={24} color={theme.colors.text} />
+          </TouchableOpacity>
+        </View>
+        <ScrollView showsVerticalScrollIndicator={false} style={styles.notificationList}>
+          {notifications.map((notification) => (
+            <View
+              key={notification.id}
+              style={[styles.notificationItem, { backgroundColor: theme.colors.surface }]}
+            >
+              <View style={[styles.notificationIcon, { backgroundColor: `${notification.color}20` }]}>
+                <Feather name={notification.icon as any} size={20} color={notification.color} />
+              </View>
+              <View style={styles.notificationContent}>
+                <Text style={[styles.notificationItemTitle, { color: theme.colors.text }]}>
+                  {notification.title}
+                </Text>
+                <Text style={[styles.notificationMessage, { color: theme.colors.textSecondary }]}>
+                  {notification.message}
+                </Text>
+                <Text style={[styles.notificationTime, { color: theme.colors.textTertiary }]}>
+                  {notification.time}
+                </Text>
+              </View>
+            </View>
+          ))}
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+};
+
 export const DashboardScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const { theme } = useTheme();
   const { transactions, balance, user, isLoading } = useApp();
+  const [notificationModalVisible, setNotificationModalVisible] = useState(false);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -128,7 +277,10 @@ export const DashboardScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
               <Text style={[styles.userName, { color: theme.colors.text }]}>{user.name}</Text>
             </View>
           </View>
-          <TouchableOpacity style={[styles.notificationBtn, { backgroundColor: theme.colors.surface }]}>
+          <TouchableOpacity
+            style={[styles.notificationBtn, { backgroundColor: theme.colors.surface }]}
+            onPress={() => setNotificationModalVisible(true)}
+          >
             <Feather name="bell" size={20} color={theme.colors.text} />
             <View style={styles.notificationDot} />
           </TouchableOpacity>
@@ -214,6 +366,14 @@ export const DashboardScreen: React.FC<{ navigation?: any }> = ({ navigation }) 
         </Animated.View>
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      {/* Notification Modal */}
+      <NotificationModal
+        visible={notificationModalVisible}
+        onClose={() => setNotificationModalVisible(false)}
+        transactions={transactions}
+        balance={balance}
+      />
     </SafeAreaView>
   );
 };
@@ -287,4 +447,36 @@ const styles = StyleSheet.create({
   transactionDesc: { fontSize: 13 },
   transactionAmount: { fontSize: 16, fontWeight: '600', marginLeft: 8 },
   divider: { height: 1, marginVertical: 4, marginHorizontal: 8 },
+  // Notification Modal styles
+  notificationModal: { flex: 1 },
+  notificationHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  notificationTitle: { fontSize: 20, fontWeight: '700' },
+  closeBtn: { padding: 4 },
+  notificationList: { flex: 1, paddingHorizontal: 24, paddingTop: 16 },
+  notificationItem: {
+    flexDirection: 'row',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  notificationIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+  },
+  notificationContent: { flex: 1 },
+  notificationItemTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
+  notificationMessage: { fontSize: 13, lineHeight: 20, marginBottom: 6 },
+  notificationTime: { fontSize: 12 },
 });

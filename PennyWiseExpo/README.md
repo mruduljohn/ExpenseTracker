@@ -1,4 +1,4 @@
-# PennyWise - Expense Tracker
+# Laabhikku - Expense Tracker
 
 A modern expense tracking app built with React Native and Expo. Track your expenses, analyze spending patterns, and manage your finances with ease.
 
@@ -41,7 +41,7 @@ A modern expense tracking app built with React Native and Expo. Track your expen
 
 ```bash
 # Navigate to project
-cd PennyWiseExpo
+cd Laabhikku
 
 # Install dependencies
 npm install

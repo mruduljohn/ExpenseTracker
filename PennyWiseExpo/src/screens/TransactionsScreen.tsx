@@ -6,9 +6,13 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
+  Modal,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Platform, PermissionsAndroid } from 'react-native';
 import Animated, {
   FadeInDown,
   FadeInRight,
@@ -51,13 +55,154 @@ const getCategoryIcon = (icon: string): keyof typeof Feather.glyphMap => {
 
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
+// Filter Modal Component
+const FilterModal: React.FC<{
+  visible: boolean;
+  onClose: () => void;
+  sortBy: string;
+  onSortChange: (sort: string) => void;
+  dateRange: string;
+  onDateRangeChange: (range: string) => void;
+  categories: string[];
+  selectedCategories: string[];
+  onCategoryToggle: (category: string) => void;
+}> = ({ visible, onClose, sortBy, onSortChange, dateRange, onDateRangeChange, categories, selectedCategories, onCategoryToggle }) => {
+  const { theme } = useTheme();
+
+  const sortOptions = [
+    { key: 'date_desc', label: 'Newest First' },
+    { key: 'date_asc', label: 'Oldest First' },
+    { key: 'amount_desc', label: 'Highest Amount' },
+    { key: 'amount_asc', label: 'Lowest Amount' },
+  ];
+
+  const dateOptions = [
+    { key: 'all', label: 'All Time' },
+    { key: 'today', label: 'Today' },
+    { key: 'week', label: 'This Week' },
+    { key: 'month', label: 'This Month' },
+    { key: 'year', label: 'This Year' },
+  ];
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
+      <SafeAreaView style={[styles.filterModal, { backgroundColor: theme.colors.background }]}>
+        <View style={styles.filterHeader}>
+          <Text style={[styles.filterTitle, { color: theme.colors.text }]}>Filter & Sort</Text>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <Feather name="x" size={24} color={theme.colors.text} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} style={styles.filterContent}>
+          {/* Sort By */}
+          <Text style={[styles.filterSectionTitle, { color: theme.colors.text }]}>Sort By</Text>
+          <View style={styles.filterOptions}>
+            {sortOptions.map(option => (
+              <TouchableOpacity
+                key={option.key}
+                style={[
+                  styles.filterOption,
+                  { backgroundColor: sortBy === option.key ? `${Colors.primaryGradientStart}20` : theme.colors.surface }
+                ]}
+                onPress={() => onSortChange(option.key)}
+              >
+                <Text style={{ color: sortBy === option.key ? Colors.primaryGradientStart : theme.colors.text }}>
+                  {option.label}
+                </Text>
+                {sortBy === option.key && (
+                  <Feather name="check" size={18} color={Colors.primaryGradientStart} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Date Range */}
+          <Text style={[styles.filterSectionTitle, { color: theme.colors.text }]}>Date Range</Text>
+          <View style={styles.filterOptions}>
+            {dateOptions.map(option => (
+              <TouchableOpacity
+                key={option.key}
+                style={[
+                  styles.filterOption,
+                  { backgroundColor: dateRange === option.key ? `${Colors.primaryGradientStart}20` : theme.colors.surface }
+                ]}
+                onPress={() => onDateRangeChange(option.key)}
+              >
+                <Text style={{ color: dateRange === option.key ? Colors.primaryGradientStart : theme.colors.text }}>
+                  {option.label}
+                </Text>
+                {dateRange === option.key && (
+                  <Feather name="check" size={18} color={Colors.primaryGradientStart} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Categories */}
+          <Text style={[styles.filterSectionTitle, { color: theme.colors.text }]}>Categories</Text>
+          <View style={styles.categoryChips}>
+            {categories.map(category => (
+              <TouchableOpacity
+                key={category}
+                style={[
+                  styles.categoryChip,
+                  {
+                    backgroundColor: selectedCategories.includes(category)
+                      ? `${Colors.primaryGradientStart}20`
+                      : theme.colors.surface,
+                    borderColor: selectedCategories.includes(category)
+                      ? Colors.primaryGradientStart
+                      : theme.colors.divider,
+                  }
+                ]}
+                onPress={() => onCategoryToggle(category)}
+              >
+                <Text style={{
+                  color: selectedCategories.includes(category)
+                    ? Colors.primaryGradientStart
+                    : theme.colors.text,
+                  fontSize: 13,
+                }}>
+                  {category}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <TouchableOpacity
+            style={styles.applyBtn}
+            onPress={onClose}
+          >
+            <LinearGradient
+              colors={[Colors.primaryGradientStart, Colors.primaryGradientEnd]}
+              style={styles.applyBtnGradient}
+            >
+              <Text style={styles.applyBtnText}>Apply Filters</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+};
+
 export const TransactionsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const { theme } = useTheme();
-  const { transactions, updateTransaction, refreshData } = useApp();
+  const { transactions, updateTransaction, deleteTransaction, refreshData } = useApp();
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const [sortBy, setSortBy] = useState('date_desc');
+  const [dateRange, setDateRange] = useState('all');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+
+  // Get unique categories
+  const allCategories = [...new Set(transactions.map(t => t.category))].sort();
 
   const filterOptions = [
     { key: 'all', label: 'All' },
@@ -65,12 +210,68 @@ export const TransactionsScreen: React.FC<{ navigation?: any }> = ({ navigation 
     { key: 'income', label: 'Income' },
   ];
 
-  const filteredTransactions = transactions.filter(t => {
-    const matchesFilter = selectedFilter === 'all' || t.type === selectedFilter;
-    const matchesSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.category.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesFilter && matchesSearch;
-  });
+  // Handle category toggle
+  const handleCategoryToggle = (category: string) => {
+    setSelectedCategories(prev =>
+      prev.includes(category)
+        ? prev.filter(c => c !== category)
+        : [...prev, category]
+    );
+  };
+
+  // Filter and sort transactions
+  const filteredTransactions = transactions
+    .filter(t => {
+      // Type filter
+      const matchesFilter = selectedFilter === 'all' || t.type === selectedFilter;
+
+      // Search filter
+      const matchesSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        t.category.toLowerCase().includes(searchQuery.toLowerCase());
+
+      // Category filter
+      const matchesCategory = selectedCategories.length === 0 || selectedCategories.includes(t.category);
+
+      // Date range filter
+      let matchesDate = true;
+      const now = new Date();
+      const transactionDate = new Date(t.date);
+
+      switch (dateRange) {
+        case 'today':
+          matchesDate = transactionDate.toDateString() === now.toDateString();
+          break;
+        case 'week':
+          const weekAgo = new Date(now);
+          weekAgo.setDate(now.getDate() - 7);
+          matchesDate = transactionDate >= weekAgo;
+          break;
+        case 'month':
+          matchesDate = transactionDate.getMonth() === now.getMonth() &&
+            transactionDate.getFullYear() === now.getFullYear();
+          break;
+        case 'year':
+          matchesDate = transactionDate.getFullYear() === now.getFullYear();
+          break;
+        default:
+          matchesDate = true;
+      }
+
+      return matchesFilter && matchesSearch && matchesCategory && matchesDate;
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'date_asc':
+          return new Date(a.date).getTime() - new Date(b.date).getTime();
+        case 'amount_desc':
+          return b.amount - a.amount;
+        case 'amount_asc':
+          return a.amount - b.amount;
+        case 'date_desc':
+        default:
+          return new Date(b.date).getTime() - new Date(a.date).getTime();
+      }
+    });
 
   const formatDate = (date: Date): string => {
     const now = new Date();
@@ -94,13 +295,55 @@ export const TransactionsScreen: React.FC<{ navigation?: any }> = ({ navigation 
     }
   };
 
+  // Handle SMS scan
+  const handleScanSMS = async () => {
+    if (Platform.OS === 'android') {
+      try {
+        const granted = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.READ_SMS,
+          {
+            title: 'SMS Permission Required',
+            message: 'Laabhikku needs access to your SMS messages to detect bank transactions automatically.',
+            buttonNeutral: 'Ask Me Later',
+            buttonNegative: 'Cancel',
+            buttonPositive: 'Allow',
+          }
+        );
+        if (granted === PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert(
+            'Scanning SMS...',
+            'This feature scans your SMS inbox for bank transaction messages.\n\nNote: Full SMS scanning requires a production build with native Android integration. The app is currently showing sample transactions for demonstration.',
+            [{ text: 'OK' }]
+          );
+        } else {
+          Alert.alert('Permission Denied', 'SMS permission is required to scan transaction messages.');
+        }
+      } catch (err) {
+        console.error(err);
+        Alert.alert('Error', 'Failed to request SMS permission.');
+      }
+    } else {
+      Alert.alert(
+        'iOS Limitation',
+        'Direct SMS access is not available on iOS due to platform restrictions.\n\nPlease manually add your transactions or use the app on an Android device for automatic SMS scanning.',
+        [{ text: 'OK' }]
+      );
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* Header */}
       <Animated.View entering={FadeInDown.delay(100).duration(400)} style={styles.header}>
         <Text style={[styles.title, { color: theme.colors.text }]}>Transactions</Text>
-        <TouchableOpacity style={[styles.filterBtn, { backgroundColor: theme.colors.surface }]}>
+        <TouchableOpacity
+          style={[styles.filterBtn, { backgroundColor: theme.colors.surface }]}
+          onPress={() => setFilterModalVisible(true)}
+        >
           <Feather name="sliders" size={20} color={theme.colors.text} />
+          {(sortBy !== 'date_desc' || dateRange !== 'all' || selectedCategories.length > 0) && (
+            <View style={styles.filterBadge} />
+          )}
         </TouchableOpacity>
       </Animated.View>
 
@@ -147,7 +390,10 @@ export const TransactionsScreen: React.FC<{ navigation?: any }> = ({ navigation 
                 Tracking {transactions.filter(t => t.source === 'sms').length} transactions from SMS
               </Text>
             </View>
-            <TouchableOpacity style={[styles.scanBtn, { backgroundColor: `${Colors.primaryGradientStart}15` }]}>
+            <TouchableOpacity
+              style={[styles.scanBtn, { backgroundColor: `${Colors.primaryGradientStart}15` }]}
+              onPress={handleScanSMS}
+            >
               <Feather name="refresh-cw" size={16} color={Colors.primaryGradientStart} />
             </TouchableOpacity>
           </View>
@@ -214,6 +460,19 @@ export const TransactionsScreen: React.FC<{ navigation?: any }> = ({ navigation 
         transaction={selectedTransaction}
         onClose={() => setModalVisible(false)}
         onSave={handleSaveTransaction}
+      />
+
+      {/* Filter Modal */}
+      <FilterModal
+        visible={filterModalVisible}
+        onClose={() => setFilterModalVisible(false)}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
+        dateRange={dateRange}
+        onDateRangeChange={setDateRange}
+        categories={allCategories}
+        selectedCategories={selectedCategories}
+        onCategoryToggle={handleCategoryToggle}
       />
     </SafeAreaView>
   );
@@ -293,4 +552,56 @@ const styles = StyleSheet.create({
     top: '50%',
     marginTop: -8,
   },
+  filterBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.primaryGradientStart,
+  },
+  // Filter Modal styles
+  filterModal: { flex: 1 },
+  filterHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  filterTitle: { fontSize: 20, fontWeight: '700' },
+  closeBtn: { padding: 4 },
+  filterContent: { flex: 1, paddingHorizontal: 24, paddingTop: 20 },
+  filterSectionTitle: { fontSize: 16, fontWeight: '600', marginBottom: 12 },
+  filterOptions: { marginBottom: 24 },
+  filterOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  categoryChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 24,
+  },
+  categoryChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  applyBtn: { marginTop: 10 },
+  applyBtnGradient: {
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  applyBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });
